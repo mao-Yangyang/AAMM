@@ -1,0 +1,2 @@
+"""AAMM package."""
+

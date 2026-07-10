@@ -1,0 +1,21 @@
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Training data and generated artifacts
+MyDataset/
+ckpt/
+log/
+runs/
+outputs/
+wandb/
+
+# Editor and OS files
+.idea/
+.vscode/
+.DS_Store
