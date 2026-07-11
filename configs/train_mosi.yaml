@@ -7,7 +7,8 @@ base:
   num_workers: 0
   train_mode: regression
   do_validation: true
-  key_eval: MAE
+  key_eval: Composite
+  save_eval_keys: [Composite, MAE, Corr]
   early_stop_patience: 10
 
 dataset:
@@ -36,6 +37,7 @@ model:
     hidden_dim: 128
     dropout: 0.1
     grl_alpha: 1.0
+    erase_strength: 0.75
 
   module2:
     hcag_scales: [1, 2, 4]
@@ -43,19 +45,33 @@ model:
     depth: 2
     heads: 4
     dropout: 0.1
+    gate_support_margin: 0.08
 
   module3:
     hidden_dim: 128
     dropout: 0.1
+    reliability_prior_scale: 0.5
+    fusion_temperature: 0.85
+    text_logit_prior: 0.05
+    audio_logit_prior: -0.05
+    vision_logit_prior: -0.05
 
 loss:
   task: 1.0
+  encoder_aux: 0.0
+  intensity_calibration: 0.02
+  class_5: 0.01
+  class_7: 0.01
   module1_keep: 0.05
   module1_erase_adv: 0.0
   sparse: 0.0
   smooth: 0.02
   orth: 0.005
-  completion: 0.05
+  completion: 0.04
+  module2_structure: 0.015
+  module2_contrast: 0.0075
+  module2_gate: 0.01
+  module2_contrast_temperature: 0.07
   gate_consistency: 0.05
   gate_budget: 0.1
-  gate_budget_value: 0.65
+  gate_budget_value: 0.72

@@ -145,9 +145,11 @@ class AffectiveInformationErasingModule(nn.Module):
         segment_scales: Iterable[int] = (1, 2, 5, 10),
         dropout: float = 0.1,
         grl_alpha: float = 1.0,
+        erase_strength: float = 1.0,
     ):
         super().__init__()
         self.segment_scales = tuple(segment_scales)
+        self.erase_strength = float(erase_strength)
         self.scorers = nn.ModuleDict(
             {
                 modality: SegmentAffectiveScorer(hidden_dim, quality_dim, dropout)
@@ -204,12 +206,15 @@ class AffectiveInformationErasingModule(nn.Module):
                 valid_masks[modality],
                 self.segment_scales,
             )
-            gate = scores["gate"]
+            raw_gate = scores["gate"]
+            valid = valid_masks[modality].float()
+            gate = 1.0 - self.erase_strength * (1.0 - raw_gate)
+            gate = gate.clamp(0.0, 1.0) * valid
             mask_token = self.mask_tokens[modality].to(fine[modality].dtype)
             erased_modality = gate.unsqueeze(-1) * fine[modality] + (1.0 - gate).unsqueeze(-1) * mask_token
             erased_modality = erased_modality.masked_fill(~valid_masks[modality].unsqueeze(-1), 0.0)
 
-            erase_mask = (1.0 - gate) * valid_masks[modality].float()
+            erase_mask = (1.0 - gate) * valid
             preserve_mask = scores["miss_score"] * valid_masks[modality].float()
 
             aff_attention = masked_softmax(scores["aff_score"], valid_masks[modality], dim=1)
@@ -247,4 +252,3 @@ class AffectiveInformationErasingModule(nn.Module):
             "erase_preds": erase_preds,
             "scale_weights": scale_weights,
         }
-

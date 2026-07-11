@@ -60,6 +60,7 @@ class AAMM(nn.Module):
                 segment_scales=module1_cfg.get("segment_scales", (1, 2, 5, 10)),
                 dropout=module1_cfg.get("dropout", 0.1),
                 grl_alpha=module1_cfg.get("grl_alpha", 1.0),
+                erase_strength=module1_cfg.get("erase_strength", 1.0),
             )
             if self.use_module1
             else None
@@ -71,6 +72,7 @@ class AAMM(nn.Module):
                 depth=module2_cfg.get("depth", 2),
                 heads=module2_cfg.get("heads", 4),
                 dropout=module2_cfg.get("dropout", 0.1),
+                gate_support_margin=module2_cfg.get("gate_support_margin", 0.1),
             )
             if self.use_module2
             else None
@@ -78,6 +80,11 @@ class AAMM(nn.Module):
         self.module3 = ReliabilityConflictFusionModule(
             hidden_dim=hidden_dim,
             dropout=module3_cfg.get("dropout", 0.1),
+            reliability_prior_scale=module3_cfg.get("reliability_prior_scale", 0.75),
+            fusion_temperature=module3_cfg.get("fusion_temperature", 0.85),
+            text_logit_prior=module3_cfg.get("text_logit_prior", 0.15),
+            audio_logit_prior=module3_cfg.get("audio_logit_prior", -0.05),
+            vision_logit_prior=module3_cfg.get("vision_logit_prior", -0.05),
         )
 
     def forward(
@@ -117,10 +124,12 @@ class AAMM(nn.Module):
                 return_attn=True,
             )
             token_signals = self._build_token_signals(module1_out, erased_token_attn)
+            completion_token_attn = erased_token_attn
         else:
             module1_out = self._build_neutral_module1_out(encoder_out)
             erased_tokens = encoder_out["token"]
             token_signals = self._build_neutral_token_signals(encoder_out["token"])
+            completion_token_attn = encoder_out.get("token_attn")
 
         if self.use_module2:
             module2_out = self.module2(
@@ -128,6 +137,9 @@ class AAMM(nn.Module):
                 erased_tokens=erased_tokens,
                 token_missing=token_signals["token_missing"],
                 token_preserve=token_signals["token_preserve"],
+                token_aff=token_signals["token_aff"],
+                token_miss=token_signals["token_miss"],
+                token_attn=completion_token_attn,
             )
         else:
             module2_out = self._build_identity_module2_out(
