@@ -132,6 +132,38 @@ def summarize_outputs(out):
     weights = out["fusion_weights"].detach().cpu().mean(dim=0)
     for index, modality in enumerate(("text", "audio", "vision")):
         diagnostics[f"fusion_{modality}"] = float(weights[index])
+    if out.get("active_modules", {}).get("module2", False):
+        module2 = out.get("module2", {})
+        for modality in ("text", "audio", "vision"):
+            if "cross_gates" in module2:
+                diagnostics[f"module2_gate_{modality}"] = float(
+                    module2["cross_gates"][modality].detach().cpu().mean()
+                )
+            if "retrieval_confidence" in module2:
+                diagnostics[f"module2_conf_{modality}"] = float(
+                    module2["retrieval_confidence"][modality].detach().cpu().mean()
+                )
+            if "fusion_alphas" in module2:
+                diagnostics[f"module2_alpha_{modality}"] = float(
+                    module2["fusion_alphas"][modality].detach().cpu().mean()
+                )
+            if "effective_missing" in module2:
+                missing = module2["effective_missing"][modality]
+                residual = torch.linalg.vector_norm(
+                    module2["completed"][modality] - out["erased_tokens"][modality],
+                    dim=-1,
+                )
+                diagnostics[f"module2_resid_{modality}"] = float(
+                    ((residual * missing).sum() / missing.sum().clamp_min(1.0)).detach().cpu()
+                )
+                if "fusion_completed" in module2:
+                    fusion_residual = torch.linalg.vector_norm(
+                        module2["fusion_completed"][modality] - out["erased_tokens"][modality],
+                        dim=-1,
+                    )
+                    diagnostics[f"module2_fused_resid_{modality}"] = float(
+                        ((fusion_residual * missing).sum() / missing.sum().clamp_min(1.0)).detach().cpu()
+                    )
     return diagnostics
 
 

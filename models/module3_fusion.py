@@ -110,4 +110,3 @@ class ReliabilityConflictFusionModule(nn.Module):
                 scores.append(1.0 - cosine)
             conflict[modality] = torch.stack(scores, dim=0).mean(dim=0)
         return conflict
-

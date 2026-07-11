@@ -50,6 +50,17 @@ def main() -> None:
             assert out["encoder"]["fine"][modality].shape == (2, 50, 128)
             assert out["erased_tokens"][modality].shape == (2, 8, 128)
             assert out["module2"]["completed"][modality].shape == (2, 8, 128)
+            if ablation == "full":
+                assert out["module2"]["emotion_queries"][modality].shape == (2, 8, 128)
+                assert out["module2"]["fusion_completed"][modality].shape == (2, 8, 128)
+                assert out["module2"]["fusion_alphas"][modality].shape == (2, 8)
+                assert out["module2"]["cross_gates"][modality].shape == (2, 8)
+                assert out["module2"]["retrieval_confidence"][modality].shape == (2, 8)
+                assert torch.isfinite(out["module2"]["emotion_queries"][modality]).all()
+                assert torch.isfinite(out["module2"]["fusion_completed"][modality]).all()
+                assert torch.isfinite(out["module2"]["fusion_alphas"][modality]).all()
+                assert torch.isfinite(out["module2"]["cross_gates"][modality]).all()
+                assert torch.isfinite(out["module2"]["retrieval_confidence"][modality]).all()
         print(f"AAMM smoke test passed: {ablation}")
 
 

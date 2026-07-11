@@ -43,6 +43,8 @@ model:
     depth: 2
     heads: 4
     dropout: 0.1
+    alignment_strength: 1.0
+    reliability_strength: 1.0
 
   module3:
     hidden_dim: 128
@@ -56,6 +58,10 @@ loss:
   smooth: 0.02
   orth: 0.005
   completion: 0.05
+  emotion_structure: 0.02
+  emotion_sentiment: 0.005
+  module2_gate_budget: 0.02
+  module2_gate_budget_value: 0.4
   gate_consistency: 0.05
   gate_budget: 0.1
   gate_budget_value: 0.65

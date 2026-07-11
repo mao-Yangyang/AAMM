@@ -34,6 +34,10 @@ class AAMMLoss(nn.Module):
         self.w_smooth = weights.get("smooth", 0.01)
         self.w_orth = weights.get("orth", 0.01)
         self.w_completion = weights.get("completion", 0.1)
+        self.w_emotion_structure = weights.get("emotion_structure", 0.0)
+        self.w_emotion_sentiment = weights.get("emotion_sentiment", 0.0)
+        self.w_module2_gate_budget = weights.get("module2_gate_budget", 0.0)
+        self.module2_gate_budget_value = weights.get("module2_gate_budget_value", 0.4)
         self.w_gate_consistency = weights.get("gate_consistency", 0.0)
         self.w_gate_budget = weights.get("gate_budget", 0.0)
         self.gate_budget_value = weights.get("gate_budget_value", 0.65)
@@ -64,8 +68,17 @@ class AAMMLoss(nn.Module):
 
         if active_modules.get("module2", True):
             completion = self._completion_loss(out["module2"], out["token_signals"])
+            emotion_structure = self._emotion_structure_loss(out["module2"], out["token_signals"])
+            emotion_sentiment = self._emotion_sentiment_loss(out["module2"], out["token_signals"], labels)
+            module2_gate_budget = self._module2_gate_budget_loss(
+                out["module2"],
+                self.module2_gate_budget_value,
+            )
         else:
             completion = zero
+            emotion_structure = zero
+            emotion_sentiment = zero
+            module2_gate_budget = zero
 
         total = (
             self.w_task * task
@@ -75,6 +88,9 @@ class AAMMLoss(nn.Module):
             + self.w_smooth * smooth
             + self.w_orth * orth
             + self.w_completion * completion
+            + self.w_emotion_structure * emotion_structure
+            + self.w_emotion_sentiment * emotion_sentiment
+            + self.w_module2_gate_budget * module2_gate_budget
             + self.w_gate_consistency * gate_consistency
             + self.w_gate_budget * gate_budget
         )
@@ -87,6 +103,9 @@ class AAMMLoss(nn.Module):
             "smooth": smooth.detach(),
             "orth": orth.detach(),
             "completion": completion.detach(),
+            "emotion_structure": emotion_structure.detach(),
+            "emotion_sentiment": emotion_sentiment.detach(),
+            "module2_gate_budget": module2_gate_budget.detach(),
             "gate_consistency": gate_consistency.detach(),
             "gate_budget": gate_budget.detach(),
         }
@@ -145,6 +164,55 @@ class AAMMLoss(nn.Module):
             ).clamp(0.0, 1.0)
             diff = (completed - target).pow(2).mean(dim=-1)
             losses.append(_masked_mean(diff, weight))
+        return torch.stack(losses).mean()
+
+    @staticmethod
+    def _emotion_structure_loss(module2: Dict, token_signals: Dict[str, Dict[str, Tensor]]) -> Tensor:
+        if "emotion_queries" not in module2:
+            reference = next(iter(module2["completed"].values()))
+            return _zero_like_loss(reference)
+        losses = []
+        for modality in MODALITIES:
+            query = F.normalize(module2["emotion_queries"][modality], dim=-1)
+            target = F.normalize(module2["target_tokens"][modality].detach(), dim=-1)
+            weight = module2["effective_missing"][modality] * (
+                0.5 + token_signals["token_aff"][modality]
+            ).clamp(0.5, 1.5)
+            distance = 1.0 - (query * target).sum(dim=-1)
+            losses.append(_masked_mean(distance, weight))
+        return torch.stack(losses).mean()
+
+    @staticmethod
+    def _emotion_sentiment_loss(
+        module2: Dict,
+        token_signals: Dict[str, Dict[str, Tensor]],
+        labels: Tensor,
+    ) -> Tensor:
+        if "emotion_preds" not in module2:
+            reference = next(iter(module2["completed"].values()))
+            return _zero_like_loss(reference)
+        losses = []
+        for modality in MODALITIES:
+            pred = module2["emotion_preds"][modality].squeeze(-1)
+            target = labels.expand_as(pred)
+            weight = module2["effective_missing"][modality] * (
+                0.5 + token_signals["token_aff"][modality]
+            ).clamp(0.5, 1.5)
+            diff = F.mse_loss(pred, target, reduction="none")
+            losses.append(_masked_mean(diff, weight))
+        return torch.stack(losses).mean()
+
+    @staticmethod
+    def _module2_gate_budget_loss(module2: Dict, budget: float) -> Tensor:
+        if "cross_gates" not in module2:
+            reference = next(iter(module2["completed"].values()))
+            return _zero_like_loss(reference)
+        losses = []
+        for modality in MODALITIES:
+            gate = module2["cross_gates"][modality]
+            missing = module2["effective_missing"][modality]
+            gate_mean = _masked_mean(gate, missing)
+            losses.append((gate_mean - budget) ** 2)
         return torch.stack(losses).mean()
 
     @staticmethod

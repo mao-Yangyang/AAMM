@@ -71,6 +71,8 @@ class AAMM(nn.Module):
                 depth=module2_cfg.get("depth", 2),
                 heads=module2_cfg.get("heads", 4),
                 dropout=module2_cfg.get("dropout", 0.1),
+                alignment_strength=module2_cfg.get("alignment_strength", 1.0),
+                reliability_strength=module2_cfg.get("reliability_strength", 1.0),
             )
             if self.use_module2
             else None
@@ -120,6 +122,7 @@ class AAMM(nn.Module):
         else:
             module1_out = self._build_neutral_module1_out(encoder_out)
             erased_tokens = encoder_out["token"]
+            erased_token_attn = encoder_out.get("token_attn", {})
             token_signals = self._build_neutral_token_signals(encoder_out["token"])
 
         if self.use_module2:
@@ -128,6 +131,9 @@ class AAMM(nn.Module):
                 erased_tokens=erased_tokens,
                 token_missing=token_signals["token_missing"],
                 token_preserve=token_signals["token_preserve"],
+                token_aff=token_signals["token_aff"],
+                token_miss=token_signals["token_miss"],
+                token_attn=erased_token_attn,
             )
         else:
             module2_out = self._build_identity_module2_out(
@@ -139,7 +145,7 @@ class AAMM(nn.Module):
         module3_out = self.module3(
             original_tokens=encoder_out["token"],
             erased_tokens=erased_tokens,
-            completed_tokens=module2_out["completed"],
+            completed_tokens=module2_out.get("fusion_completed", module2_out["completed"]),
             module1=module1_out,
             token_signals=token_signals,
         )
@@ -282,6 +288,8 @@ class AAMM(nn.Module):
         return {
             "generated": passthrough_tokens,
             "completed": passthrough_tokens,
+            "fusion_completed": passthrough_tokens,
+            "fusion_alphas": effective_missing,
             "effective_missing": effective_missing,
             "target_tokens": original_tokens,
         }
